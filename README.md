@@ -1,34 +1,69 @@
-# Transformer 注意力实验室
+# Transformer 注意力实验室 · Transformer Attention Lab
 
-[在线演示](https://zjarrive.github.io/transformer-attention-lab/)
+[![CI](https://github.com/ZJarrive/transformer-attention-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZJarrive/transformer-attention-lab/actions/workflows/ci.yml) · [版本记录 / Releases](https://github.com/ZJarrive/transformer-attention-lab/releases) · [反馈 / Issues](https://github.com/ZJarrive/transformer-attention-lab/issues/new/choose)
 
-观察多头自注意力怎样在合成标记检测任务中建立 token 之间的关系。
+[在线演示 · Live demo](https://zjarrive.github.io/transformer-attention-lab/) · [训练代码 · Source](train.py) · [示例数据 · Results](results.json) · [贡献指南 · Contributing](CONTRIBUTING.md)
 
-## 论文与方案
+观察单层 Transformer 编码器怎样从一段数字中识别标记 9，比较四个注意力头的权重分布。
 
-参考 [Vaswani 等，Attention Is All You Need (2017)](https://arxiv.org/abs/1706.03762)。本项目实现原始论文中的编码器核心结构（多头缩放点积注意力由 PyTorch MultiheadAttention 计算、正弦位置编码、残差和 LayerNorm、前馈网络）。数据为教学用合成序列，分类头用于标记检测实验。
+Explore a single Transformer encoder block trained to detect a marker token. Compare the four attention heads on the same example.
 
-独立训练集和测试集由固定随机种子生成。序列开头为 CLS（0），其余为 1–8；正例包含一个标记 9，负例不含。训练编码器判断标记是否存在。
+## 从一个样本开始 / Explore a sample
 
-模型流程：Token Embedding → 正弦位置编码 → 多头自注意力 → 残差与归一化 → 前馈网络 → 分类
+在演示中选一个含 9 的样本，找到 9 所在的列。查看矩阵首行，切换 Head 1 到 Head 4，比较 CLS 对标记位置的注意力。再换一个负例，观察该行的权重如何分布。
 
-## 安装与训练
+Pick an example containing 9. Locate its column and compare the first row across heads. That row is the CLS query. Try a negative example and compare where each head allocates attention.
 
-```bash
-python -m pip install -r requirements.txt
-python train.py
+## 本地运行 / Run locally
+
+仅浏览演示时，在仓库根目录启动静态服务器，打开 [本地演示](http://127.0.0.1:8080/)。页面直接读取随仓库提供的 `results.json`。
+
+To explore the bundled results, run this command in the repository root and open [the local demo](http://127.0.0.1:8080/).
+
+```sh
+python -m http.server 8080 --bind 127.0.0.1
 ```
 
-脚本使用 CPU 和固定随机种子，按批训练、在独立测试集评估，并导出 results.json。结果包含损失、准确率、实际预测样本以及可视化数据。
+## 训练与测试 / Train and test
 
-## 网页演示
+已在 Python 3.11 和 CPU 版 PyTorch 上验证。激活虚拟环境后运行下列命令。样本由脚本本地生成。
 
-运行 `python -m http.server 8080`，访问 http://localhost:8080 。页面读取真实的训练输出，可以选择测试样本，查看结构、预测和损失。也支持 GitHub Pages。
+Tested on Python 3.11 with CPU PyTorch. Activate a virtual environment and run these commands. The script generates data locally.
 
-本项目为论文核心结构的教学实现，实验数据和任务采用可复现的合成样例。
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -v
+python train.py --epochs 2 --output experiment.json
+```
 
+运行 `python train.py` 会按默认轮数重新生成演示文件 `results.json`，刷新页面即可查看。模型初始化和批次打乱使用种子 42，训练集和测试集分别使用种子 1 和 2。不同环境下浮点结果可能有微小差异。
 
-## 实测结果
+Run `python train.py` to replace `results.json` using the default epoch count, then refresh the page. Initialization and shuffling use seed 42. Training and evaluation data use seeds 1 and 2 respectively. Floating-point values may vary by environment.
 
-合成独立测试集：240 个样本。准确率 100.0%。训练样本 1200 个，共 8 轮；完整记录见 results.json。
+## 模型与结果 / Model and results
 
+序列长度为 9。首个数字 0 表示 CLS，其余数字从 1–8 随机产生。正例将一个位置替换为 9，负例保留原序列。两类数量相同。32 维嵌入叠加正弦位置编码后，依次经过四头自注意力、残差与层归一化、前馈网络和第二次残差与归一化。分类器读取首位输出。
+
+Each sequence starts with CLS (0) followed by eight tokens sampled from 1–8. Half of the sequences have one token replaced with 9. The block uses 32-dimensional embeddings, sinusoidal positions, four attention heads, post-residual normalization and a feed-forward layer. The classifier reads the CLS output.
+
+| 指标 / Metric | 随仓库提供的训练结果 / Bundled run |
+| --- | ---: |
+| 训练样本 / Training examples | 1200 |
+| 测试样本 / Test examples | 240 |
+| 参数量 / Parameters | 8930 |
+| 训练轮数 / Epochs | 8 |
+| 序列分类准确率 / sequence accuracy | 100.0% |
+
+每个样本的 `attention` 为 4 × 9 × 9，依次对应注意力头、查询位置和键位置。每行权重之和约为 1。注意力大小描述该层的分配，无法单独证明某个标记对分类的因果作用。
+
+Each sample includes an `attention` tensor with shape 4 × 9 × 9 (heads, queries, keys). Each row sums to about one. Attention weights alone do not establish causal importance for the classifier.
+
+### 适用范围 / Scope
+
+测试仅覆盖相同分布下的固定长度标记检测。论文中的翻译任务、解码器和语言理解能力均超出本实验范围。
+
+The metric covers fixed-length marker detection on this synthetic distribution. Translation, decoding and language understanding are outside the scope of this experiment.
+
+## 论文参考 / Reference
+
+[Vaswani et al. (2017), Attention Is All You Need](https://arxiv.org/abs/1706.03762)
